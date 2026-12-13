@@ -78,20 +78,22 @@ sync_moodle() {
   fi
   # Версия плагина растёт при каждой сборке (раз в сутки — новая дата, дальше +1):
   # с тем же номером Moodle считает, что обновлять нечего.
-  # Лесенка из \x24 защищает знак доллара от подстановки в PHP-коде внутри двойных кавычек.
   if command -v php >/dev/null 2>&1; then
-    php -r '
-      \x24f = "moodle/mod/energy/version.php";
-      \x24s = file_get_contents(\x24f);
-      \x24today = (int)date("Ymd") * 100;
-      if (preg_match("/version\s*=\s*(\d+);/", \x24s, \x24m)) {
-          \x24cur = (int)\x24m[1];
-          \x24next = \x24cur < \x24today ? \x24today + 1 : \x24cur + 1;
-          \x24s = preg_replace("/version(\s*=\s*)\d+;/", "version\x241" . \x24next . ";", \x24s, 1);
-          file_put_contents(\x24f, \x24s);
-          echo "  версия плагина: " . \x24next . "\n";
-      }
-    '
+    cat > /tmp/mod_energy_bump.php <<'PHP'
+<?php
+// Аргумент — путь к version.php. Номер версии YYYYMMDDXX: дата + порядковый номер за день.
+$file = $argv[1];
+$src = file_get_contents($file);
+$today = (int)date('Ymd') * 100;
+if (preg_match('/version\s*=\s*(\d+);/', $src, $m)) {
+    $cur = (int)$m[1];
+    $next = $cur < $today ? $today + 1 : $cur + 1;
+    $src = preg_replace('/(version\s*=\s*)\d+;/', '${1}' . $next . ';', $src, 1);
+    file_put_contents($file, $src);
+    echo "  версия плагина: {$next}\n";
+}
+PHP
+    php /tmp/mod_energy_bump.php moodle/mod/energy/version.php
   fi
   # Архив для «Установить плагин из ZIP-файла»: корнем должна быть САМА папка плагина
   # (energy/), а не mod/energy — иначе core\update\validator отвечает rootdirinvalid,
