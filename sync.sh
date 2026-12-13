@@ -59,9 +59,11 @@ sync_moodle() {
     # с нашими файлами как единственной разницей (CI делает так же через rebase)
     git reset -q --soft origin/main
     git checkout origin/main -- .
-    # правки самого плагина (lib.php, языки, проверки) живут только в ветке moodle-plugin:
-    # возвращаем moodle/ из удалённой ветки, а встроенную сборку всё равно пересоберём ниже
+    # Правки плагина живут и в main (lib.php, языки, проверки, version.php). Сначала берём
+    # moodle/ из ветки плагина, чтобы ничего не потерять, а затем НАКЛАДЫВАЕМ версию из main:
+    # иначе правки плагина, попавшие в main, откатывались к предыдущей сборке.
     git checkout origin/moodle-plugin -- moodle 2>/dev/null || true
+    git checkout origin/main -- moodle 2>/dev/null || true
     git add -A moodle
     if [ -n "$(git status --porcelain)" ]; then
       git commit -q -m "Moodle: ветка плагина на базе main $(git rev-parse --short origin/main)"
@@ -73,6 +75,21 @@ sync_moodle() {
   # пересобираем стенд внутри плагина и архив для установки
   if command -v node >/dev/null 2>&1; then
     node tools/build.mjs >/dev/null
+  fi
+  # Версия плагина растёт при каждой сборке (приращение на 1, раз в сутки — новая дата):
+  # с той же версией Moodle считает, что обновлять нечего.
+  if command -v php >/dev/null 2>&1; then
+    php -r '
+      $f = "moodle/mod/energy/version.php";
+      $s = file_get_contents($f);
+      $today = (int)date("Ymd") * 100;
+      if (preg_match("/\$plugin->version\s*=\s*(\d+);/", $s, $m)) {
+          $cur = (int)$m[1];
+          $next = $cur < $today ? $today + 1 : $cur + 1;
+          $s = preg_replace("/\$plugin->version\s*=\s*\d+;/", "\$plugin->version   = " . $next . ";", $s, 1);
+          file_put_contents($f, $s);
+      }
+    '
   fi
   # Архив для «Установить плагин из ZIP-файла»: корнем должна быть САМА папка плагина
   # (energy/), а не mod/energy — иначе core\update\validator отвечает rootdirinvalid,
