@@ -112,6 +112,64 @@ if (strpos($lab, 'preserveAspectRatio="xMidYMid slice"') !== false) {
 }
 $ok[] = 'standalone/lab.html: 9 стендов и 9 хуков прогресса, размер ' . round(filesize($root . '/standalone/lab.html') / 1024) . ' КБ';
 
+// 7b) архив для установки: корень = имя плагина (без префикса типа), есть каталоги и version.php.
+// Это ровно то, что проверяет core\update\validator; при корне mod/ Moodle пишет
+// «Не удаётся определить тип плагина».
+$zipPath = $root . '/../../mod_energy.zip';
+if (!is_file($zipPath)) {
+    $errors[] = 'нет архива mod_energy.zip';
+} elseif (!class_exists('ZipArchive')) {
+    $ok[] = 'архив mod_energy.zip: модуль php-zip не установлен, структура не проверена';
+} else {
+    $zip = new ZipArchive();
+    if ($zip->open($zipPath) !== true) {
+        $errors[] = 'архив mod_energy.zip не открывается';
+    } else {
+        $names = [];
+        for ($i = 0; $i < $zip->numFiles; $i++) {
+            $names[] = $zip->getNameIndex($i);
+        }
+        $zip->close();
+        $roots = [];
+        $dirs = 0;
+        foreach ($names as $n) {
+            $roots[explode('/', $n)[0]] = true;
+            if (substr($n, -1) === '/') {
+                $dirs++;
+            }
+        }
+        $roots = array_keys($roots);
+        if ($roots !== ['energy']) {
+            $errors[] = 'корень архива должен быть energy/, а не ' . implode(',', $roots)
+                . ' (Moodle: «Не удаётся определить тип плагина»)';
+        }
+        if (!in_array('energy/version.php', $names, true)) {
+            $errors[] = 'в архиве нет energy/version.php';
+        }
+        if (!in_array('energy/lang/en/energy.php', $names, true)) {
+            $errors[] = 'в архиве нет energy/lang/en/energy.php';
+        }
+        if (!in_array('energy/amd/build/bridge.min.js', $names, true)) {
+            $errors[] = 'в архиве нет energy/amd/build/bridge.min.js';
+        }
+        if ($dirs < 8) {
+            $errors[] = 'в архиве нет записей каталогов — Moodle не увидит папки (нужно zip -r, а не по файлам)';
+        }
+        // устаревшие файлы: всё, что лежит в архиве, должно быть на диске
+        foreach ($names as $n) {
+            if (substr($n, -1) === '/') {
+                continue;
+            }
+            $disk = $root . '/' . substr($n, strlen('energy/'));
+            if (!is_file($disk)) {
+                $errors[] = 'в архиве лишний файл ' . $n;
+            }
+        }
+        $ok[] = 'архив mod_energy.zip: корень energy/, файлов ' . count($names)
+            . ', каталогов ' . $dirs . ', ' . round(filesize($zipPath) / 1024) . ' КБ';
+    }
+}
+
 // 8) AJAX-сервис объявлен и класс существует
 $services = file_get_contents($root . '/db/services.php');
 if (strpos($services, 'mod_energy_save_progress') === false) {

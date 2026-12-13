@@ -74,8 +74,13 @@ sync_moodle() {
   if command -v node >/dev/null 2>&1; then
     node tools/build.mjs >/dev/null
   fi
+  # Архив для «Установить плагин из ZIP-файла»: корнем должна быть САМА папка плагина
+  # (energy/), а не mod/energy — иначе core\update\validator отвечает rootdirinvalid,
+  # и Moodle пишет «Не удаётся определить тип плагина». Архив каждый раз собирается заново,
+  # иначе zip дописывает файлы и оставляет в сборке устаревшие.
   if command -v zip >/dev/null 2>&1; then
-    (cd moodle && zip -qr mod_energy.zip mod/energy -x "*/.*")
+    rm -f moodle/mod_energy.zip
+    (cd moodle/mod && zip -qr ../mod_energy.zip energy -x "*/.*")
   fi
 
   # проверки плагина
