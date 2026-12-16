@@ -7,5 +7,9 @@ __pycache__/
 /*.png
 test-results/
 
+# портативная сборка (npm run build:exe): бинарник и встроенный манифест сайта
+/release/
+/site-manifest.js
+
 # CI-файл добавляется через веб-интерфейс GitHub или токеном со scope workflow
 .github/
